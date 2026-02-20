@@ -8,15 +8,25 @@ import "../src/ShiftTvlFeed.sol";
 import "../src/mocks/TestToken.sol";
 import "../src/utils/Structs.sol";
 
-contract DeployShiftProtocol_Testnet is Script {
+abstract contract SaltFromSymbol is Script {
+    function _salt() internal view returns (bytes32) {
+        string memory symbol = vm.envString("LP_TOKEN_SYMBOL");
+        string memory version = "v1";
+        return keccak256(abi.encodePacked(symbol, ":", version));
+    }
+}
+
+contract DeployShiftProtocol_Testnet is SaltFromSymbol {
     function run() external {
         uint256 initialSupply = 1_000_000 * 1e6;
 
         vm.startBroadcast();
 
+        bytes32 salt = _salt();
+
         address tokenContract = address(new TestToken(initialSupply));
-        address accessControl = address(new ShiftAccessControl(vm.envAddress("ADMIN_EOA")));
-        address tvlFeed = address(new ShiftTvlFeed(accessControl));
+        address accessControl = address(new ShiftAccessControl{salt: salt}(vm.envAddress("ADMIN_EOA")));
+        address tvlFeed = address(new ShiftTvlFeed{salt: salt}(accessControl));
 
         ShiftVaultArgs memory args = ShiftVaultArgs({
             tokenContract: tokenContract,
@@ -35,7 +45,7 @@ contract DeployShiftProtocol_Testnet is Script {
             })
         });
 
-        address shiftVault = address(new ShiftVault(args));
+        address shiftVault = address(new ShiftVault{salt: salt}(args));
 
         // IMPORTANT: The ShiftAccessControl and ShiftTvlFeed contracts must be deployed before the ShiftVault contract.
         // This is because the ShiftVault constructor requires the addresses of these contracts.
@@ -51,12 +61,14 @@ contract DeployShiftProtocol_Testnet is Script {
     }
 }
 
-contract DeployShiftProtocol_Mainnet is Script {
+contract DeployShiftProtocol_Mainnet is SaltFromSymbol {
     function run() external {
         vm.startBroadcast();
 
-        address accessControl = address(new ShiftAccessControl(vm.envAddress("ADMIN_EOA")));
-        address tvlFeed = address(new ShiftTvlFeed(accessControl));
+        bytes32 salt = _salt();
+
+        address accessControl = address(new ShiftAccessControl{salt: salt}(vm.envAddress("ADMIN_EOA")));
+        address tvlFeed = address(new ShiftTvlFeed{salt: salt}(accessControl));
 
         ShiftVaultArgs memory args = ShiftVaultArgs({
             tokenContract: vm.envAddress("TOKEN_CONTRACT"),
@@ -75,7 +87,7 @@ contract DeployShiftProtocol_Mainnet is Script {
             })
         });
 
-        address shiftVault = address(new ShiftVault(args));
+        address shiftVault = address(new ShiftVault{salt: salt}(args));
 
         // IMPORTANT: The ShiftAccessControl and ShiftTvlFeed contracts must be deployed before the ShiftVault contract.
         // This is because the ShiftVault constructor requires the addresses of these contracts.
